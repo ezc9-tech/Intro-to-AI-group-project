@@ -44,3 +44,18 @@ export async function generateGame(prompt) {
   const data = USE_MOCK ? await mockGenerate(prompt) : await requestGame(prompt);
   return { ...defaults, ...data };
 }
+
+const CODE_API_URL = "http://localhost:8000/api/generate-code";
+
+export async function generateCodeGame(prompt) {
+  const response = await fetch(CODE_API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt }),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.error || "Could not generate the game");
+  }
+  return data;
+}

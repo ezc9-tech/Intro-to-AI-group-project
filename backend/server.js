@@ -8,7 +8,7 @@ app.use(cors());
 app.use(express.json());
 
 const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const MODEL = "gemini-4-hydrogen";
+const MODELS = ["gemini-4-hydrogen", "gemini-3.1-flash-lite", "gemini-3.7-flash", "gemini-3.5-flash"];
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 const configSchema = {
@@ -45,7 +45,6 @@ playerSpeed (3 to 12), obstacleSpeed (2 to 12), and spawnDelay in milliseconds (
 Harder or faster games use faster obstacles and a shorter spawnDelay.
 User description: `;
 
-// Validation: never trust the AI's output
 function cleanText(value, maxLength, fallback) {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, maxLength) : fallback;
 }
@@ -93,11 +92,11 @@ function withTimeout(promise, ms) {
   ]);
 }
 async function askGemini(prompt) {
-  for (const attempt of [1, 2, 3]) {
+  for (const model of MODELS) {
     try {
       const response = await withTimeout(
         client.models.generateContent({
-          model: MODEL,
+          model,
           contents: instruction + prompt,
           config: { responseMimeType: "application/json" },
         }),
@@ -105,10 +104,10 @@ async function askGemini(prompt) {
       );
       return JSON.parse(response.text);
     } catch (error) {
-      console.log(`Attempt ${attempt} failed:`, error.message);
+      console.log(`${model} failed:`, String(error.message).slice(0, 200));
     }
   }
-  throw new Error("Gemini did not respond after 3 attempts");
+  throw new Error("No Gemini model responded");
 }
 
 
@@ -128,6 +127,58 @@ app.post("/api/generate", async (req, res) => {
   } catch (error) {
     console.log(error);
     return res.status(500).json({ error: "Could not generate the game. Please try again." });
+  }
+});
+
+const codeInstruction = `You write complete, self-contained browser games.
+Return ONLY one HTML document: no explanation and no markdown.
+It must contain all HTML, CSS and JavaScript inline.
+Requirements: one <canvas> of 800x600; no external libraries, no network requests, no external images; keyboard controls (arrow keys and/or space); a visible score; a "Game Over" message and restart when the player presses R; keep it simple enough to work fully.
+Call window.focus() when the page loads.
+Game description: `;
+
+function extractHtml(text) {
+  const fenced = text.match(/```(?:html)?\s*([\s\S]*?)```/i);
+  return (fenced ? fenced[1] : text).trim();
+}
+
+async function askGeminiForCode(prompt) {
+  for (const model of MODELS) {
+    try {
+      const response = await withTimeout(
+        client.models.generateContent({
+          model,
+          contents: codeInstruction + prompt,
+        }),
+        45000,
+      );
+      const html = extractHtml(response.text);
+      if (html.length > 100000 || !html.toLowerCase().includes("<canvas")) {
+        throw new Error("Reply was not a usable game");
+      }
+      return html;
+    } catch (error) {
+      console.log(`${model} failed:`, String(error.message).slice(0, 200));
+    }
+  }
+  throw new Error("No Gemini model produced a game");
+}
+
+app.post("/api/generate-code", async (req, res) => {
+  try {
+    const prompt = req.body?.prompt;
+    if (typeof prompt !== "string" || !prompt.trim()) {
+      return res.status(400).json({ error: "A prompt is required" });
+    }
+    if (prompt.length > 300) {
+      return res.status(400).json({ error: "Prompt must be 300 characters or fewer" });
+    }
+    console.log("Generating code game for:", prompt);
+    const html = await askGeminiForCode(prompt.trim());
+    return res.status(200).json({ title: "Experimental game", html });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ error: "Could not generate an experimental game. Try again, or use Quick mode." });
   }
 });
 
