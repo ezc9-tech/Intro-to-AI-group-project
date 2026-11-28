@@ -32,7 +32,13 @@ export default function HomePage() {
         canRestart={config !== null}
       />
       {status && <p>{status}</p>}
-      {config && <GameCanvas key={gameKey} config={config} />}
+      {config && (
+        <div>
+            <h2>{config.title}</h2>
+            <p>{config.instructions}</p>
+            <GameCanvas key={gameKey} config={config} />
+        </div>
+        )}
     </div>
     );
 }

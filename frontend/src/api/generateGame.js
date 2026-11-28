@@ -10,6 +10,8 @@ const defaults = {
   playerSpeed: 5,
   obstacleSpeed: 3,
   spawnDelay: 900,
+  playerEmoji: "🟩",
+  obstacleEmoji: "🟥",
 };
 
 async function mockGenerate(prompt) {

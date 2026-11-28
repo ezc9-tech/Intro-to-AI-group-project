@@ -8,7 +8,7 @@ app.use(cors());
 app.use(express.json());
 
 const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const MODEL = "gemini-3.8-flash";
+const MODEL = "gemini-4-hydrogen";
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 // The shape we ask the AI to return
@@ -36,10 +36,12 @@ const configSchema = {
   ],
 };
 
-const instruction = `You configure a simple 2D dodge game. The player is a square that moves left and right and must dodge falling blocks.
-Based on the user's description, return a JSON object with:
+const instruction = `You configure a simple 2D dodge game. The player is a character that moves left and right and must dodge falling objects.
+Always return a valid configuration, even if the description is not about a dodging game. Reinterpret any description as a dodge game with a fitting theme.
+Return a JSON object with:
 title (short game name), instructions (one sentence telling the player how to play),
-backgroundColor, playerColor and obstacleColor (hex colors like #1a2b3c),
+backgroundColor (a hex color like #1a2b3c that fits the theme),
+playerEmoji (one emoji for the player) and obstacleEmoji (one emoji for the falling objects), both fitting the theme,
 playerSpeed (3 to 12), obstacleSpeed (2 to 12), and spawnDelay in milliseconds (300 to 1500).
 Harder or faster games use faster obstacles and a shorter spawnDelay.
 User description: `;
@@ -51,6 +53,13 @@ function cleanText(value, maxLength, fallback) {
 
 function cleanColor(value, fallback) {
   return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
+}
+
+function cleanEmoji(value, fallback) {
+  if (typeof value !== "string" || !value.trim()) {
+    return fallback;
+  }
+  return Array.from(value.trim()).slice(0, 8).join("");
 }
 
 function clampNumber(value, min, max, fallback) {
@@ -66,6 +75,8 @@ function cleanConfig(raw) {
     title: cleanText(raw.title, 60, "Generated Game"),
     instructions: cleanText(raw.instructions, 200, "Use the left and right arrow keys to dodge the falling blocks."),
     backgroundColor: cleanColor(raw.backgroundColor, "#000022"),
+    playerEmoji: cleanEmoji(raw.playerEmoji, "🟩"),
+    obstacleEmoji: cleanEmoji(raw.obstacleEmoji, "🟥"),
     playerColor: cleanColor(raw.playerColor, "#00ff00"),
     obstacleColor: cleanColor(raw.obstacleColor, "#ff4444"),
     playerSpeed: clampNumber(raw.playerSpeed, 3, 12, 5),
@@ -93,22 +104,17 @@ app.post("/api/generate", async (req, res) => {
       return res.status(400).json({ error: "Prompt must be 300 characters or fewer" });
     }
     console.log("Calling Gemini with:", prompt);
-    const interaction = await withTimeout(
-        client.interactions.create({
-            model: MODEL,
-            input: instruction + prompt.trim(),
-            response_format: {
-                type: "text",
-                mime_type: "application/json",
-                schema: configSchema,
-            },
-        }),
-        25000,
+    const response = await withTimeout(
+      client.models.generateContent({
+        model: MODEL,
+        contents: instruction + prompt.trim(),
+        config: { responseMimeType: "application/json" },
+      }),
+      25000,
     );
-    console.log("Gemini Replied");
+    console.log("Gemini replied");
 
-    const text = interaction.output_text ?? interaction.steps.at(-1).content[0].text;
-    const raw = JSON.parse(text);
+    const raw = JSON.parse(response.text);
     return res.status(200).json(cleanConfig(raw));
   } catch (error) {
     console.log(error);

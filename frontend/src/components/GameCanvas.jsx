@@ -13,7 +13,7 @@ export default function GameCanvas({ config }) {
       backgroundColor: config.backgroundColor,
       scene: {
         create() {
-          this.player = this.add.rectangle(400, 560, 40, 40, 0x00ff00);
+          this.player = this.add.text(400, 560, config.playerEmoji, { fontSize: "40px" }).setOrigin(0.5);
           this.obstacles = [];
           this.score = 0;
           this.over = false;
@@ -25,7 +25,7 @@ export default function GameCanvas({ config }) {
             callback: () => {
               if (this.over) return;
               const x = Phaser.Math.Between(20, 780);
-              this.obstacles.push(this.add.rectangle(x, -20, 40, 40, 0xff4444));
+              this.obstacles.push(this.add.text(x, -20, config.obstacleEmoji, { fontSize: "40px" }).setOrigin(0.5));
             },
           });
         },
