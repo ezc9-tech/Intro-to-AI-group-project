@@ -11,7 +11,6 @@ const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const MODEL = "gemini-4-hydrogen";
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
-// The shape we ask the AI to return
 const configSchema = {
   type: "object",
   properties: {
@@ -93,6 +92,25 @@ function withTimeout(promise, ms) {
     ),
   ]);
 }
+async function askGemini(prompt) {
+  for (const attempt of [1, 2, 3]) {
+    try {
+      const response = await withTimeout(
+        client.models.generateContent({
+          model: MODEL,
+          contents: instruction + prompt,
+          config: { responseMimeType: "application/json" },
+        }),
+        20000,
+      );
+      return JSON.parse(response.text);
+    } catch (error) {
+      console.log(`Attempt ${attempt} failed:`, error.message);
+    }
+  }
+  throw new Error("Gemini did not respond after 3 attempts");
+}
+
 
 app.post("/api/generate", async (req, res) => {
   try {
@@ -104,17 +122,8 @@ app.post("/api/generate", async (req, res) => {
       return res.status(400).json({ error: "Prompt must be 300 characters or fewer" });
     }
     console.log("Calling Gemini with:", prompt);
-    const response = await withTimeout(
-      client.models.generateContent({
-        model: MODEL,
-        contents: instruction + prompt.trim(),
-        config: { responseMimeType: "application/json" },
-      }),
-      25000,
-    );
-    console.log("Gemini replied");
-
-    const raw = JSON.parse(response.text);
+    const raw = await askGemini(prompt.trim());
+    console.log("Gemini returned:", raw);
     return res.status(200).json(cleanConfig(raw));
   } catch (error) {
     console.log(error);
