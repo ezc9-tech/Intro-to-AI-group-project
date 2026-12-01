@@ -4,15 +4,25 @@ import DodgeScene from "../games/DodgeScene";
 import RunnerScene from "../games/RunnerScene";
 import { normalizeGameConfig } from "../games/gameConfig";
 
-export default function GameCanvas({ config }) {
+export default function GameCanvas({ config, prompt = "" }) {
   const parentRef = useRef(null);
 
   useEffect(() => {
     if (!parentRef.current) return;
 
-    const normalized = normalizeGameConfig(config);
+    const rawInput =
+      typeof config === "string"
+        ? { prompt: config }
+        : {
+            ...(config || {}),
+            prompt: config?.prompt ?? prompt ?? "",
+          };
+
+    const normalized = normalizeGameConfig(rawInput);
     const activeSceneKey =
       normalized.template === "runner" ? "RunnerScene" : "DodgeScene";
+    const inactiveSceneKey =
+      activeSceneKey === "RunnerScene" ? "DodgeScene" : "RunnerScene";
 
     const game = new Phaser.Game({
       type: Phaser.AUTO,
@@ -29,8 +39,8 @@ export default function GameCanvas({ config }) {
     });
 
     game.events.once("ready", () => {
-      if (activeSceneKey !== "DodgeScene") {
-        game.scene.stop("DodgeScene");
+      if (game.scene.isActive(inactiveSceneKey)) {
+        game.scene.stop(inactiveSceneKey);
       }
       game.scene.start(activeSceneKey, normalized);
     });
@@ -38,7 +48,7 @@ export default function GameCanvas({ config }) {
     return () => {
       game.destroy(true);
     };
-  }, [config]);
+  }, [config, prompt]);
 
   return <div ref={parentRef} />;
 }
