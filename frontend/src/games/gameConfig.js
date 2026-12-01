@@ -1,5 +1,5 @@
 export const DEFAULT_GAME_CONFIG = {
-  template: "dodge",
+  template: "runner",
   title: "Generated Game",
   instructions: "Use the left and right arrow keys to dodge the falling blocks.",
   backgroundColor: "#000022",
